@@ -76,6 +76,8 @@
   .lb-bar-wrap { width: 80px; background: var(--bg); border-radius: 99px; height: 5px; overflow: hidden; flex-shrink: 0; }
   .lb-bar { height: 5px; border-radius: 99px; background: var(--teal-base); transition: width 0.4s; }
   .lb-count { font-size: 13px; font-weight: 500; color: var(--text-secondary); flex-shrink: 0; width: 36px; text-align: right; }
+  .btn-del { background: none; border: none; color: var(--text-hint); font-size: 14px; cursor: pointer; padding: 4px 6px; border-radius: 4px; transition: color 0.15s, background 0.15s; flex-shrink: 0; }
+  .btn-del:hover { color: #d44; background: rgba(221,68,68,0.1); }
   .empty-state { text-align: center; padding: 2.5rem 1rem; color: var(--text-hint); font-size: 14px; }
   .compose-card { background: var(--surface); border-radius: var(--radius-md); box-shadow: var(--shadow); padding: 1rem; margin-bottom: 1rem; }
   .compose-row { display: flex; gap: 8px; }
@@ -165,6 +167,19 @@ async function sbInsert(table, body) {
   });
   return res;
 }
+
+async function sbDelete(table, filter) {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/${table}?${filter}`, {
+    method: 'DELETE',
+    headers: {
+      'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}`
+    }
+  });
+  return res;
+}
+
+const ADMIN_NAME = 'Tran';
+function isAdmin() { return myName === ADMIN_NAME; }
 
 async function loadUsers() {
   cachedUsers = await sbGet('users', 'order=name');
@@ -333,6 +348,7 @@ function renderGroupTab(page) {
       </div>
       <div class="lb-bar-wrap"><div class="lb-bar" style="width:${pct}%"></div></div>
       <div class="lb-count">${e.count}/25</div>
+      ${isAdmin() && !isYou ? `<button class="btn-del" onclick="deleteUser('${e.name.replace(/'/g,"\\'")}')">✕</button>` : ''}
     </div>`;
   }).join('') : `<div class="empty-state">No one has joined yet.</div>`;
   page.innerHTML = `
@@ -354,6 +370,7 @@ function renderUpdatesTab(page) {
         <div class="avatar-sm" style="background:${pal.bg};color:${pal.text};width:28px;height:28px;font-size:11px">${initials}</div>
         <span class="msg-name">${m.name}</span>
         <span class="msg-time">${timeAgo(m.created_at)}</span>
+        ${isAdmin() ? `<button class="btn-del" onclick="deleteMsg(${m.id})">✕</button>` : ''}
       </div>
       <div class="msg-text">${m.text}</div>
     </div>`;
@@ -385,6 +402,23 @@ async function sendMsg() {
 
 async function postMsg(text) {
   await sbInsert('messages', { name: myName, text });
+}
+
+async function deleteUser(name) {
+  if (!isAdmin() || !confirm(`Delete user "${name}" and all their updates?`)) return;
+  await sbDelete('messages', `name=eq.${encodeURIComponent(name)}`);
+  await sbDelete('users', `name=eq.${encodeURIComponent(name)}`);
+  showToast(`Deleted ${name}`);
+  await loadUsers();
+  renderTab();
+}
+
+async function deleteMsg(id) {
+  if (!isAdmin() || !confirm('Delete this update?')) return;
+  await sbDelete('messages', `id=eq.${id}`);
+  showToast('Update deleted');
+  await loadMsgs();
+  renderTab();
 }
 
 function timeAgo(ts) {
